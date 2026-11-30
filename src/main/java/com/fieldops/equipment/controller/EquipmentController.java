@@ -84,6 +84,12 @@ public class EquipmentController {
     return equipment.changeStatus(equipmentId, new EquipmentService.StatusCommand(body.status(), body.version()));
   }
 
+  @PatchMapping("/equipment/{equipmentId}/qr-code")
+  public EquipmentService.Equipment assignQrCode(
+      @PathVariable UUID equipmentId, @Valid @RequestBody QrCodeRequest body) {
+    return equipment.assignQrCode(equipmentId, new EquipmentService.QrCodeCommand(body.qrCode(), body.version()));
+  }
+
   @DeleteMapping("/equipment/{equipmentId}")
   public ResponseEntity<Void> delete(
       @PathVariable UUID equipmentId, @Valid @RequestBody DeleteRequest body) {
@@ -137,5 +143,6 @@ public class EquipmentController {
   }
 
   public record StatusChangeRequest(@NotNull EquipmentService.Status status, @NotNull @Min(0) Integer version) {}
+  public record QrCodeRequest(@NotBlank @Size(max = 255) String qrCode, @NotNull @Min(0) Integer version) {}
   public record DeleteRequest(@NotNull @Min(0) Integer version) {}
 }

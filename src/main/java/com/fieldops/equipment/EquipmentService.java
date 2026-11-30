@@ -111,6 +111,25 @@ public class EquipmentService {
     return get(id);
   }
 
+  /**
+   * Replaces the QR code (e.g. damaged or lost physical label). The previous code stops resolving
+   * immediately, since every lookup (by-qr, confirm-equipment) matches on the current value.
+   */
+  @Transactional
+  public Equipment assignQrCode(UUID id, QrCodeCommand command) {
+    get(id);
+    String qrCode = command.qrCode().trim();
+    try {
+      int updated = jdbc.update(
+          "update equipment set qr_code=?,updated_at=current_timestamp,version=version+1 where id=? and version=?",
+          qrCode, id, command.version());
+      if (updated == 0) throw versionConflict();
+    } catch (DataIntegrityViolationException ex) {
+      throw qrCodeConflict();
+    }
+    return get(id);
+  }
+
   private void requireSite(UUID siteId) {
     Boolean exists = jdbc.queryForObject("select exists(select 1 from inspection_site where id=?)", Boolean.class, siteId);
     if (!Boolean.TRUE.equals(exists)) throw siteNotFound();
@@ -134,6 +153,7 @@ public class EquipmentService {
   private static ApiException siteNotFound() { return new ApiException(HttpStatus.NOT_FOUND, "SITE_NOT_FOUND", "Site not found"); }
   private static ApiException equipmentNotFound() { return new ApiException(HttpStatus.NOT_FOUND, "EQUIPMENT_NOT_FOUND", "Equipment not found"); }
   private static ApiException serialConflict() { return new ApiException(HttpStatus.CONFLICT, "SERIAL_NUMBER_ALREADY_EXISTS", "Serial number is already in use at this site"); }
+  private static ApiException qrCodeConflict() { return new ApiException(HttpStatus.CONFLICT, "QR_CODE_ALREADY_EXISTS", "QR code is already assigned to another equipment"); }
   private static ApiException versionConflict() { return new ApiException(HttpStatus.CONFLICT, "VERSION_CONFLICT", "Equipment was modified by another request"); }
   private static ApiException conflict(DataIntegrityViolationException ex) {
     String message = ex.getMostSpecificCause().getMessage();
@@ -146,6 +166,7 @@ public class EquipmentService {
   public record UpdateCommand(String name, String assetNumber, String serialNumber, String manufacturer,
                               String model, String description, LocalDate installedAt, int version) {}
   public record StatusCommand(Status status, int version) {}
+  public record QrCodeCommand(String qrCode, int version) {}
   public record Equipment(UUID id, UUID siteId, String name, String qrCode, String assetNumber, String serialNumber,
                           String manufacturer, String model, String description, Status status, LocalDate installedAt,
                           Instant createdAt, Instant updatedAt, int version) {}
