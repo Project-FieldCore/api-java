@@ -163,6 +163,103 @@ class EquipmentControllerTest {
         .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
   }
 
+  @Test
+  void assigningANewQrCodeReplacesTheOldOneAndBumpsTheVersion() throws Exception {
+    UUID siteId = insertSite();
+    UUID id = insertEquipment(siteId, "QR-OLD", 0);
+
+    mvc.perform(
+            patch("/api/v1/equipment/{equipmentId}/qr-code", id)
+                .with(supervisor())
+                .contentType("application/json")
+                .content("{\"qrCode\":\"  QR-NEW  \",\"version\":0}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(id.toString()))
+        .andExpect(jsonPath("$.qrCode").value("QR-NEW"))
+        .andExpect(jsonPath("$.version").value(1));
+
+    mvc.perform(get("/api/v1/equipment/by-qr").param("qrCode", "QR-NEW").with(supervisor()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(id.toString()));
+    mvc.perform(get("/api/v1/equipment/by-qr").param("qrCode", "QR-OLD").with(supervisor()))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("EQUIPMENT_NOT_FOUND"));
+  }
+
+  @Test
+  void assigningAQrCodeUsedByAnotherEquipmentIsRejectedAndKeepsTheCurrentOne() throws Exception {
+    UUID siteId = insertSite();
+    insertEquipment(siteId, "QR-TAKEN", 0);
+    UUID id = insertEquipment(siteId, "QR-MINE", 0);
+
+    mvc.perform(
+            patch("/api/v1/equipment/{equipmentId}/qr-code", id)
+                .with(supervisor())
+                .contentType("application/json")
+                .content("{\"qrCode\":\"QR-TAKEN\",\"version\":0}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("QR_CODE_ALREADY_EXISTS"));
+
+    mvc.perform(get("/api/v1/equipment/{equipmentId}", id).with(supervisor()))
+        .andExpect(jsonPath("$.qrCode").value("QR-MINE"))
+        .andExpect(jsonPath("$.version").value(0));
+  }
+
+  @Test
+  void assigningAQrCodeValidatesVersionExistenceAndBody() throws Exception {
+    UUID siteId = insertSite();
+    UUID id = insertEquipment(siteId, "QR-A", 2);
+
+    mvc.perform(
+            patch("/api/v1/equipment/{equipmentId}/qr-code", id)
+                .with(supervisor())
+                .contentType("application/json")
+                .content("{\"qrCode\":\"QR-B\",\"version\":0}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("VERSION_CONFLICT"));
+    mvc.perform(
+            patch("/api/v1/equipment/{equipmentId}/qr-code", UUID.randomUUID())
+                .with(supervisor())
+                .contentType("application/json")
+                .content("{\"qrCode\":\"QR-B\",\"version\":0}"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("EQUIPMENT_NOT_FOUND"));
+    mvc.perform(
+            patch("/api/v1/equipment/{equipmentId}/qr-code", id)
+                .with(supervisor())
+                .contentType("application/json")
+                .content("{\"qrCode\":\"   \",\"version\":2}"))
+        .andExpect(status().isBadRequest());
+    mvc.perform(
+            patch("/api/v1/equipment/{equipmentId}/qr-code", id)
+                .with(supervisor())
+                .contentType("application/json")
+                .content("{\"qrCode\":\"QR-B\"}"))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void onlyAdministratorsAndSupervisorsCanAssignAQrCode() throws Exception {
+    UUID id = insertEquipment(insertSite(), "QR-A", 0);
+    String body = "{\"qrCode\":\"QR-B\",\"version\":0}";
+
+    mvc.perform(patch("/api/v1/equipment/{equipmentId}/qr-code", id).contentType("application/json").content(body))
+        .andExpect(status().isUnauthorized());
+    mvc.perform(
+            patch("/api/v1/equipment/{equipmentId}/qr-code", id)
+                .with(user("tech").roles("TECHNICIAN"))
+                .contentType("application/json")
+                .content(body))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    mvc.perform(
+            patch("/api/v1/equipment/{equipmentId}/qr-code", id)
+                .with(admin())
+                .contentType("application/json")
+                .content(body))
+        .andExpect(status().isOk());
+  }
+
   private UUID createEquipment(UUID siteId, String name) throws Exception {
     String created =
         mvc.perform(
