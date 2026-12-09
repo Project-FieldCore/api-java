@@ -200,6 +200,19 @@ public class InspectionController {
     return inspections.rejectReview(inspectionId, principal.userId(), body.motivo());
   }
 
+  /**
+   * Alias for return-for-correction (web {@code returnForCorrection}): same REJECTED outcome as
+   * {@code /review/reject} (PBI-0062 / RN-080). Maps {@code comentario} → reject motivo.
+   */
+  @PostMapping("/{inspectionId}/review/return")
+  @PreAuthorize("hasAnyRole('ADMIN','SUPERVISOR')")
+  public InspectionSchedulingService.Inspection returnReview(
+      @PathVariable UUID inspectionId,
+      @Valid @RequestBody ReturnReviewRequest body,
+      @AuthenticationPrincipal FieldOpsUserPrincipal principal) {
+    return inspections.rejectReview(inspectionId, principal.userId(), body.comentario());
+  }
+
   @PatchMapping("/{inspectionId}/cancel")
   @PreAuthorize("hasAnyRole('ADMIN','SUPERVISOR')")
   public InspectionSchedulingService.Inspection cancel(
@@ -298,6 +311,8 @@ public class InspectionController {
   public record CancelInspectionRequest(@NotBlank @Size(max = 1000) String reason, @NotNull @Min(0) Integer version) {}
   public record ApproveReviewRequest(@Size(max = 2000) String comentario) {}
   public record RejectReviewRequest(@NotBlank @Size(max = 2000) String motivo) {}
+  /** Required return-for-correction comment; same validation spirit as {@link RejectReviewRequest#motivo}. */
+  public record ReturnReviewRequest(@NotBlank @Size(max = 2000) String comentario) {}
   public record ItemReviewCommentRequest(@NotBlank @Size(max = 2000) String comment) {}
   public record ConfirmEquipmentRequest(@NotBlank @Size(max = 255) String qrCode) {}
   public record StartInspectionRequest(OffsetDateTime startedAtDevice, @DecimalMin("-90.0") @DecimalMax("90.0") BigDecimal latitude, @DecimalMin("-180.0") @DecimalMax("180.0") BigDecimal longitude) {}
